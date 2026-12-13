@@ -7,7 +7,7 @@
 MOONLIT TIDE — a fishing game ruled by the moon. The moon's phase drives the
 tide (height, current, spring vs neap), and the tide decides which of 21 species
 feed, where, and when. Read the tide chart and sonar, pick one of 3 spots and a
-bait, charge your cast (far = deep = bigger fish), hook the instant it bites,
+bait, aim with arrow keys or Angle buttons, charge your cast (far = deep = bigger fish), hook the instant it bites,
 then win the tension fight: reel when the fish rests, release when it surges —
 hold through a surge and the line snaps. Each cast advances one hour; dawn,
 day, dusk and night each bring different fish. Sell catches, upgrade rod, reel

@@ -28,7 +28,7 @@ check('legendary reachable but rare (<2% best case)', legWorst > 0 && legWorst <
   `worst-case legendary rate ${(legWorst * 100).toFixed(2)}% of casts`);
 
 // 2) A full day of sensible play: rotate spots, match bait to spot, ~24 casts/day.
-let coins = 30, caught = 0, speciesSeen = new Set(), firstUpgradeAt = null;
+let coins = 30, caught = 0, speciesSeen = new Set(), firstUpgradeAt = null, gearBought = 0;
 const baitFor = { lake: 'worm', river: 'lure', cliff: 'lure' };
 for (let cast = 0; cast < 240; cast++) {
   const hour = (18 + cast) % 24, moonAge = Math.floor(cast / 24) % 8;
@@ -39,10 +39,16 @@ for (let cast = 0; cast < 240; cast++) {
   const kg = rollWeight(sp, rng);
   coins += fishValue(sp, kg); caught++; speciesSeen.add(sp.id);
   if (firstUpgradeAt === null && coins >= 30 + 70) firstUpgradeAt = caught;
+  // spend on gear like a real player: line, reel, rod, then bait unlocks
+  for (const price of [70, 80, 90, 60, 140, 220, 240, 260]) {
+    if (gearBought < 8 && coins >= price + 40 && gearBought === [70,80,90,60,140,220,240,260].indexOf(price)) {
+      coins -= price; gearBought++;
+    }
+  }
 }
 check('tier-1 upgrade affordable within ~10 catches', firstUpgradeAt !== null && firstUpgradeAt <= 12,
   `reached 100 coins after ${firstUpgradeAt} catches`);
-check('variety over 240 casts', speciesSeen.size >= 12, `${speciesSeen.size}/21 species seen, ${caught} caught, ${coins} coins gross`);
+check('variety over 240 casts', speciesSeen.size >= 12, `${speciesSeen.size}/21 species seen, ${caught} caught, ${coins} coins left after buying ${gearBought} gear/bait items`);
 
 // 3) Fight model sanity (mirrors main.js constants): a player who releases on
 //    surge never snaps; a player who holds forever always snaps.

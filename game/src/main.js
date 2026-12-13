@@ -9,7 +9,7 @@ const cv = document.getElementById('game');
 const ctx = cv.getContext('2d');
 const W = 960, H = 540;
 const q = new URLSearchParams(location.search);
-const SHOT = q.get('shot');
+const SHOT = q.get('test') === '1' ? q.get('shot') : null;
 let seed = Number(q.get('seed')) || (Date.now() % 2147483647);
 function rng() { seed = (seed * 48271) % 2147483647; return seed / 2147483647; }
 
@@ -21,7 +21,7 @@ const fresh = () => ({ coins: 30, spot: 0, bait: 'worm', baitsOwned: ['worm'],
   muted: false, contrast: false, calm: false, seenTutorial: false, trophies: [] });
 let S = fresh();
 try { const raw = localStorage.getItem(SAVE_KEY); if (raw) S = { ...fresh(), ...JSON.parse(raw) }; } catch (e) { /* private mode */ }
-function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {} }
+function save() { if (SHOT) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {} }
 
 // ---------- audio (procedural) ----------
 let AC = null;
@@ -504,7 +504,7 @@ function drawButtons() {
          act: () => { paused = !paused; } }];
   for (const b of rects) {
     panel(b.x, b.y, b.w, b.h, 0.85);
-    text(b.label, b.x + b.w / 2, b.y + 22, 14.5, '#e8f0ff', 'center', true);
+    text(b.label === 'Pause' && paused ? 'Resume' : b.label, b.x + b.w / 2, b.y + 22, 14.5, '#e8f0ff', 'center', true);
   }
 }
 function drawAction() {
