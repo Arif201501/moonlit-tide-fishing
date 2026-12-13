@@ -58,8 +58,8 @@ export const SPECIES = [
   { id:'tarpon', name:'Silver Tarpon', spot:'river', rarity:'epic', trait:'surge', phases:['dawn','night'], tide:'rising', bait:'lure', kg:[6,14], price:180, hue:190 },
   { id:'king', name:'Tide King Salmon', spot:'river', rarity:'legendary', trait:'mixed', phases:['dawn'], tide:'rising', bait:'lure', kg:[8,18], price:450, hue:8, boss:true },
   // Mooncliff
-  { id:'mackerel', name:'Moon Mackerel', spot:'cliff', rarity:'common', trait:'dart', phases:['dusk','night'], tide:'any', bait:'lure', kg:[0.3,1.0], price:11, hue:230 },
-  { id:'rockfish', name:'Cliff Rockfish', spot:'cliff', rarity:'common', trait:'sinker', phases:['day','dusk','night'], tide:'low', bait:'worm', kg:[0.5,2.0], price:15, hue:18 },
+  { id:'mackerel', name:'Moon Mackerel', spot:'cliff', rarity:'common', trait:'dart', phases:['dawn','dusk','night'], tide:'any', bait:'lure', kg:[0.3,1.0], price:11, hue:230 },
+  { id:'rockfish', name:'Cliff Rockfish', spot:'cliff', rarity:'common', trait:'sinker', phases:['dawn','day','dusk','night'], tide:'low', bait:'worm', kg:[0.5,2.0], price:15, hue:18 },
   { id:'squid', name:'Lantern Squid', spot:'cliff', rarity:'common', trait:'floater', phases:['night'], tide:'any', bait:'lure', kg:[0.2,0.8], price:20, hue:290 },
   { id:'grouper', name:'Shadow Grouper', spot:'cliff', rarity:'rare', trait:'sinker', phases:['night'], tide:'low', bait:'dough', kg:[3,9], price:95, hue:270 },
   { id:'tuna', name:'Bluefin Tuna', spot:'cliff', rarity:'rare', trait:'surge', phases:['day'], tide:'high', bait:'lure', kg:[8,24], price:150, hue:222 },

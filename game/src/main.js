@@ -65,7 +65,7 @@ let power = 0, powerDir = 1, angle = -0.7;
 let bobber = { x: 0, y: 0, vx: 0, vy: 0, depth: 0 };
 let waitT = 0, biteAt = 0, nibbleAt = 0, hooked = null, hookDeadline = 0;
 let fight = null, catchCard = null, rain = false, weatherT = 0;
-let ripples = [], particles = [], shadows = [], tGlobal = 0;
+let ripples = [], particles = [], shadows = [], tGlobal = 0, ambT = 0;
 let keys = {}, pointerDown = false;
 const spot = () => SPOTS[S.spot];
 const phaseName = () => phaseOf(S.hour);
@@ -79,9 +79,11 @@ function conditions() {
     bait: S.bait, rain, castDepth: bobber.depth };
 }
 function newQuest() {
+  if (S.day % 2 === 0) { S.quest = { kind: 'weight', need: 12, got: 0, reward: 70 };
+    S.questDay = S.day; S.questDone = false; return; }
   const pool = SPECIES.filter(sp => sp.rarity !== 'legendary');
   const target = pool[Math.floor(rng() * pool.length)];
-  S.quest = { species: target.id, need: target.rarity === 'common' ? 3 : 1, got: 0,
+  S.quest = { kind: 'species', species: target.id, need: target.rarity === 'common' ? 3 : 1, got: 0,
     reward: target.rarity === 'common' ? 45 : 90 };
   S.questDay = S.day; S.questDone = false;
 }
@@ -105,6 +107,7 @@ function press() {
   if (mode !== 'play' || paused) return;
   if (phase === 'idle') { phase = 'charging'; power = 0; powerDir = 1; }
   else if (phase === 'bite') hookSet();
+  else if (phase === 'waiting') { phase = 'idle'; hooked = null; say('You yanked too early — the fish bolted. Wait for BITE!', 3); sfx.splash(); }
   else if (phase === 'caught' || phase === 'lost') { phase = 'idle'; catchCard = null; }
 }
 function release() {
@@ -116,26 +119,25 @@ function doCast() {
   const sp = 260 + power * 560;
   bobber.x = dockX + 46; bobber.y = dockY - 58;
   bobber.vx = Math.cos(angle) * sp; bobber.vy = Math.sin(angle) * sp;
-  bobber.depth = power;
+  bobber.depth = Math.min(1, power + S.gear.rod * 0.09);
   sfx.cast();
 }
 function landBobber() {
   phase = 'waiting';
   bobber.y = waterY();
-  const ctxNow = conditions();
-  hooked = pickSpecies(ctxNow, rng);
+  advanceHour();
+  hooked = pickSpecies(conditions(), rng);
   const biteSpeed = rain ? 0.8 : 1;
   biteAt = (1.8 + rng() * 3.2) * biteSpeed;      // 1.8–5s, never a long wait
   nibbleAt = Math.max(0.7, biteAt - 0.55);        // telegraph ripple first
   waitT = 0;
   sfx.splash(); ripple(bobber.x, bobber.y, 26);
-  advanceHour();
 }
 function hookSet() {
   if (!hooked) return;
   const kg = rollWeight(hooked, rng);
   const pw = fightPower(hooked, kg);
-  fight = { sp: hooked, kg, pw, stamina: 55 + pw * 95, tension: 18, dist: 0.35 + bobber.depth * 0.55,
+  fight = { sp: hooked, kg, pw, stamina: 55 + pw * 95, tension: 18, dist: Math.max(0.2, 0.35 + bobber.depth * 0.55 - S.gear.rod * 0.05),
     surgeT: 0, surge: 0, state: 'rest', stateT: 0.8 + rng() * 0.8, overT: 0, reelT: 0 };
   phase = 'fight';
   say(hooked.boss ? 'Something HUGE takes the bait!' : 'Hooked! Hold to reel — release when it surges.', 2.6);
@@ -150,8 +152,8 @@ function landFish() {
   S.log[sp.id] = { count: (prev?.count || 0) + 1, best: Math.max(prev?.best || 0, kg) };
   if (sp.boss && !S.trophies.includes(sp.id)) S.trophies.push(sp.id);
   let questNote = '';
-  if (S.quest && !S.questDone && S.quest.species === sp.id) {
-    S.quest.got += 1;
+  if (S.quest && !S.questDone && (S.quest.kind === 'weight' || S.quest.species === sp.id)) {
+    S.quest.got += S.quest.kind === 'weight' ? kg : 1;
     if (S.quest.got >= S.quest.need) { S.questDone = true; S.coins += S.quest.reward;
       questNote = `Quest complete! +${S.quest.reward} coins`; sfx.coin(); }
   }
@@ -191,7 +193,7 @@ function updateFight(dt) {
   const tired = 1 - Math.max(0, f.stamina) / (55 + f.pw * 95);
   f.surge = surgeProfile(f.sp.trait, f.surgeT) * (1 - tired * 0.55);
   const holding = pointerDown || keys[' '];
-  const rodBonus = S.gear.rod * 0.09, reelBonus = S.gear.reel * 0.11, lineBonus = S.gear.line * 0.16;
+  const reelBonus = S.gear.reel * 0.11, lineBonus = S.gear.line * 0.16;
   if (holding) {
     f.dist -= dt * (0.19 + reelBonus) * (1 - f.surge * 0.75);
     f.tension += dt * (13 + f.surge * 72 * f.pw) * (1 - lineBonus * 0.5);
@@ -204,7 +206,7 @@ function updateFight(dt) {
   }
   f.tension = Math.max(0, Math.min(115, f.tension));
   f.dist = Math.max(0, Math.min(1.15, f.dist));
-  if (f.tension >= 100) { f.overT += dt; if (f.overT > 0.45 - lineBonus * 0.4) return loseFish('The line snapped under full tension!'); }
+  if (f.tension >= 100) { f.overT += dt; if (f.overT > 0.45 + lineBonus * 0.5) return loseFish('The line snapped under full tension!'); }
   else f.overT = Math.max(0, f.overT - dt * 2);
   if (f.dist >= 1.12) return loseFish('It ran too far and shook the hook.');
   if (f.dist <= 0.02 || f.stamina <= 0) return landFish();
@@ -226,6 +228,8 @@ function update(dt) {
       shadows.push({ sp, x: 260 + rng() * 640, d: 0.25 + rng() * 0.7, vx: (rng() < 0.5 ? -1 : 1) * (14 + rng() * 26), ph: rng() * 9 }); }
   }
   shadows = shadows.filter(s => { s.x += s.vx * dt; return s.x > 210 && s.x < 980; });
+  ambT -= dt;
+  if (ambT <= 0 && AC && !S.muted) { ambT = 2.6; noise(2.4, 0.016, 420); } // water ambience
   if (mode !== 'play' || paused) return;
   if (phase === 'idle') angle = -0.95 + Math.sin(tGlobal * 1.6) * 0.28;
   if (phase === 'charging') {
@@ -298,7 +302,7 @@ function drawScene() {
       ctx.globalAlpha = 0.25 + 0.55 * Math.abs(Math.sin(tGlobal * 0.8 + i)); ctx.fillRect(x, y, 2, 2); }
     ctx.globalAlpha = 1; }
   // moon with phase shadow — the star of the game
-  const mx = 800, my = 92, mr = 40, age = S.moonAge / 8;
+  const mx = 742, my = 96, mr = 40, age = S.moonAge / 8;
   const glow = ctx.createRadialGradient(mx, my, mr * 0.4, mx, my, mr * 3.2);
   glow.addColorStop(0, 'rgba(255,240,190,0.5)'); glow.addColorStop(1, 'rgba(255,240,190,0)');
   ctx.fillStyle = glow; ctx.fillRect(mx - 140, my - 140, 280, 280);
@@ -306,10 +310,12 @@ function drawScene() {
   ctx.fillStyle = 'rgba(210,195,150,0.55)';
   [[-12, -8, 7], [10, 12, 5], [16, -16, 4], [-20, 14, 4]].forEach(([dx, dy, r]) => {
     ctx.beginPath(); ctx.arc(mx + dx, my + dy, r, 0, Math.PI * 2); ctx.fill(); });
-  const sh = Math.cos(age * Math.PI * 2);
-  if (Math.abs(sh) < 0.98) { ctx.fillStyle = sky[0];
-    ctx.beginPath(); ctx.ellipse(mx + sh * mr * (age < 0.5 ? -1 : 1) * 0 + (age < 0.5 ? -sh : sh) * mr * 0.55, my,
-      mr * Math.abs(sh) * 0.92 + 2, mr, 0, 0, Math.PI * 2); ctx.fill(); }
+  const illum = (1 - Math.cos(age * Math.PI * 2)) / 2; // 0 new .. 1 full
+  if (illum < 0.97) { ctx.fillStyle = sky[0]; ctx.globalAlpha = 0.92;
+    const dir = age < 0.5 ? -1 : 1;
+    ctx.beginPath(); ctx.ellipse(mx + dir * (1 - illum) * mr * 1.15, my,
+      mr * (1 - Math.abs(illum - 0.5) * 1.2), mr, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1; }
   if (ph === 'day' || ph === 'dawn') { // sun
     ctx.fillStyle = '#fff3b0'; ctx.beginPath(); ctx.arc(140, ph === 'day' ? 84 : 250, 30, 0, Math.PI * 2); ctx.fill(); }
   // distant shore / cliff per spot
@@ -429,7 +435,10 @@ function drawHUD() {
   text(`● ${S.coins} coins`, 936, 36, 17, '#ffd95e', 'right', true);
   text(`Caught ${S.caught} · best ${S.bestKg.toFixed(1)} kg`, 936, 56, 13, '#cfe0ff', 'right');
   if (S.quest) { const qs = SPECIES.find(s => s.id === S.quest.species);
-    text(S.questDone ? 'Quest done ✓' : `Quest: ${S.quest.got}/${S.quest.need} ${qs.name} (+${S.quest.reward})`,
+    const qlabel = S.quest.kind === 'weight'
+      ? `Quest: ${Math.min(S.quest.got, S.quest.need).toFixed(1)}/${S.quest.need} kg today (+${S.quest.reward})`
+      : `Quest: ${S.quest.got}/${S.quest.need} ${qs.name} (+${S.quest.reward})`;
+    text(S.questDone ? 'Quest done ✓' : qlabel,
       936, 76, 12.5, S.questDone ? '#8fe3a8' : '#ffb7d5', 'right'); }
   if (phase === 'fight' || phase === 'caught' || phase === 'lost') { if (msgT > 0 && msg) {} return drawMsgOnly(); }
   // bottom-left: conditions panel (no hidden penalties — everything spelled out)
@@ -464,6 +473,24 @@ function drawHUD() {
   }
 }
 
+const BUTTONS = [
+  { label: 'Spot ▸', act: () => { S.spot = (S.spot + 1) % 3; shadows = []; say(`${spot().name} — ${spot().blurb}`, 3.4); save(); } },
+  { label: 'Bait ▸', act: () => cycleBait() },
+  { label: 'Logbook', act: () => { mode = 'log'; } },
+  { label: 'Shop', act: () => { mode = 'shop'; } },
+  { label: 'Pause', act: () => { paused = !paused; } },
+];
+function buttonRects() {
+  const bw = 104, gap = 8, total = BUTTONS.length * bw + (BUTTONS.length - 1) * gap;
+  return BUTTONS.map((b, i) => ({ ...b, x: (W - total) / 2 + i * (bw + gap), y: 94, w: bw, h: 34 }));
+}
+function drawButtons() {
+  if (mode !== 'play' || !['idle', 'caught', 'lost'].includes(phase)) return;
+  for (const b of buttonRects()) {
+    panel(b.x, b.y, b.w, b.h, 0.85);
+    text(b.label, b.x + b.w / 2, b.y + 22, 14.5, '#e8f0ff', 'center', true);
+  }
+}
 function drawAction() {
   if (phase === 'idle') {
     panel(W / 2 - 215, H - 64, 430, 44, 0.85);
@@ -628,7 +655,7 @@ function draw() {
   drawScene();
   if (mode === 'menu') { drawMenu(); return; }
   drawHUD();
-  if (mode === 'play') drawAction();
+  if (mode === 'play') { drawAction(); drawButtons(); }
   if (mode === 'help') drawHelp();
   if (mode === 'log') drawLog();
   if (mode === 'shop') drawShop();
@@ -664,19 +691,32 @@ addEventListener('keydown', e => {
   if (k === 'm') { S.muted = !S.muted; say(S.muted ? 'Sound off' : 'Sound on', 1.4); save(); }
   if (k === 'c') { S.contrast = !S.contrast; save(); }
   if (k === 'r') { S.calm = !S.calm; say(S.calm ? 'Reduced motion on' : 'Reduced motion off', 1.4); save(); }
-  if (k === 'h') mode = mode === 'help' ? 'play' : 'help';
-  if (k === 'l' && mode !== 'menu') mode = mode === 'log' ? 'play' : 'log';
-  if (k === 's' && mode !== 'menu') mode = mode === 'shop' ? 'play' : 'shop';
+  if (k === 'h' && ['idle','caught','lost'].includes(phase)) mode = mode === 'help' ? 'play' : 'help';
+  if (k === 'l' && mode !== 'menu' && ['idle','caught','lost'].includes(phase)) mode = mode === 'log' ? 'play' : 'log';
+  if (k === 's' && mode !== 'menu' && ['idle','caught','lost'].includes(phase)) mode = mode === 'shop' ? 'play' : 'shop';
   if (['1', '2', '3'].includes(k) && mode === 'play' && phase === 'idle') {
     S.spot = Number(k) - 1; shadows = []; say(`${spot().name} — ${spot().blurb}`, 3.4); save();
   }
   if (k === 'b' && mode === 'play' && phase === 'idle') cycleBait();
+  if (k === 'n' && e.shiftKey && phase === 'idle') { const keep = { muted: S.muted, contrast: S.contrast, calm: S.calm };
+    S = { ...fresh(), ...keep, seenTutorial: true }; newQuest(); phase = 'idle'; shadows = [];
+    say('New save started. Tight lines!', 3); save(); }
 });
 addEventListener('keyup', e => {
   keys[e.key === ' ' ? ' ' : e.key.toLowerCase()] = false;
   if (e.key === ' ') { pointerDown = false; release(); }
 });
-cv.addEventListener('pointerdown', e => { e.preventDefault(); pointerDown = true; press(); });
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); audio();
+  const r = cv.getBoundingClientRect();
+  const x = (e.clientX - r.left) * (W / r.width), y = (e.clientY - r.top) * (H / r.height);
+  if (mode === 'play' && ['idle', 'caught', 'lost'].includes(phase)) {
+    const hit = buttonRects().find(b => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
+    if (hit) { hit.act(); return; }
+  }
+  if ((mode === 'log' || mode === 'shop') && y > H - 60) { mode = 'play'; return; }
+  pointerDown = true; press();
+});
 addEventListener('pointerup', () => { if (pointerDown) { pointerDown = false; release(); } });
 cv.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
 
@@ -693,11 +733,12 @@ if (SHOT) {
   if (SHOT === 'menu') mode = 'menu';
   if (SHOT === 'cast') { mode = 'play'; phase = 'waiting'; bobber = { x: 690, y: waterY(), vx: 0, vy: 0, depth: 0.8 };
     say('Dusk at Mooncliff — the sonar is alive.', 99); }
-  if (SHOT === 'fight') { mode = 'play'; phase = 'fight';
+  if (SHOT === 'fight') { mode = 'play'; phase = 'fight'; S.spot = 1; S.hour = 6; S.bait = 'lure';
     const sp = SPECIES.find(s => s.id === 'tarpon');
     fight = { sp, kg: 11.8, pw: 0.78, stamina: 62, tension: 64, dist: 0.52, surgeT: 2.2, surge: 0.8, overT: 0, reelT: 0 };
     bobber = { x: 640, y: waterY() + 16, vx: 0, vy: 0, depth: 0.8 }; }
-  if (SHOT === 'catch') { mode = 'play'; phase = 'caught';
+  if (SHOT === 'catch') { mode = 'play'; phase = 'caught'; S.spot = 0; S.hour = 22; S.bait = 'dough';
+    S.coins = 624; S.caught = 38;
     const sp = SPECIES.find(s => s.id === 'koi');
     catchCard = { sp, kg: 2.1, value: 138, isNew: true, isRecord: true, questNote: '' };
     burst(640, waterY() - 40, sp.hue, 40); }
