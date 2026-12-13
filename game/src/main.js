@@ -184,7 +184,7 @@ function surgeProfile(trait, t) {
     case 'sinker': return 0.45 + 0.3 * Math.sin(t * 1.3);
     case 'floater': return 0.3 + 0.18 * Math.sin(t * 1.8 + 2);
     case 'smooth': return 0.38 + 0.12 * Math.sin(t * 1.1);
-    default: return Math.max(0, Math.sin(t * 3.1) * Math.sin(t * 0.9)) ** 2; // mixed
+    default: return 0.18 + Math.max(0, Math.sin(t * 3.1) * Math.sin(t * 0.9)) ** 1.4; // mixed
   }
 }
 function updateFight(dt) {
@@ -227,7 +227,7 @@ function update(dt) {
     if (pool.length) { const sp = pool[Math.floor(rng() * pool.length)];
       shadows.push({ sp, x: 260 + rng() * 640, d: 0.25 + rng() * 0.7, vx: (rng() < 0.5 ? -1 : 1) * (14 + rng() * 26), ph: rng() * 9 }); }
   }
-  shadows = shadows.filter(s => { s.x += s.vx * dt; return s.x > 210 && s.x < 980; });
+  shadows = shadows.filter(s => { s.x += s.vx * dt * (S.calm ? 0.35 : 1); return s.x > 210 && s.x < 980; });
   ambT -= dt;
   if (ambT <= 0 && AC && !S.muted) { ambT = 2.6; noise(2.4, 0.016, 420); } // water ambience
   if (mode !== 'play' || paused) return;
@@ -247,7 +247,7 @@ function update(dt) {
     // current drags the bobber: tide direction + spot current + spring strength
     const cur = spot().current * tideStrength(S.moonAge) * (tideTrend(S.hour, S.moonAge) === 'rising' ? 1 : tideTrend(S.hour, S.moonAge) === 'falling' ? -0.7 : 0.15);
     bobber.x = Math.max(215, Math.min(W - 30, bobber.x + cur * 17 * dt));
-    bobber.y = waterY() + Math.sin(tGlobal * 2.4) * 2.5;
+    bobber.y = waterY() + (S.calm ? 0 : Math.sin(tGlobal * 2.4) * 2.5);
     if (waitT >= nibbleAt && nibbleAt > 0) { nibbleAt = -1; ripple(bobber.x, bobber.y, 20); sfx.nibble(); }
     if (waitT >= biteAt) {
       if (!hooked) { phase = 'idle'; say('Nothing is feeding here now — try another phase, spot or bait.', 3.6); }
@@ -293,6 +293,7 @@ function drawFishShape(x, y, s, hue, flip = 1, alpha = 1, silhouette = false) {
 function drawScene() {
   const ph = phaseName(), sky = SKY[ph], wy = waterY();
   const g = ctx.createLinearGradient(0, 0, 0, wy);
+  if (S.contrast) { /* darker sky handled by overlay below */ }
   g.addColorStop(0, sky[0]); g.addColorStop(0.65, sky[1]); g.addColorStop(1, sky[2]);
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, wy);
   // stars at night/dawn/dusk
@@ -311,22 +312,21 @@ function drawScene() {
     ctx.beginPath(); ctx.arc(mx + dx, my + dy, r, 0, Math.PI * 2); ctx.fill(); });
   const illum = (1 - Math.cos(age * Math.PI * 2)) / 2; // 0 new .. 1 full
   if (illum < 0.97) {
-    ctx.save(); ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.clip();
-    ctx.fillStyle = sky[0]; ctx.globalAlpha = 0.94; ctx.fillRect(mx - mr, my - mr, mr * 2, mr * 2);
-    ctx.globalAlpha = 1; ctx.fillStyle = '#f7ecc8';
-    const dir = age < 0.5 ? 1 : -1; // waxing lit on the right, waning on the left
-    ctx.beginPath();
-    ctx.ellipse(mx, my, Math.max(1.5, mr * Math.abs(illum - 0.5) * 2), mr, 0,
-      dir > 0 ? -Math.PI / 2 : Math.PI / 2, dir > 0 ? Math.PI / 2 : Math.PI * 1.5, false);
-    ctx.ellipse(mx, my, mr, mr, 0,
-      dir > 0 ? Math.PI / 2 : -Math.PI / 2, dir > 0 ? Math.PI * 1.5 : Math.PI / 2,
-      illum < 0.5);
-    ctx.fill(); ctx.restore();
+    const dir = age < 0.5 ? 1 : -1; // waxing lit right, waning lit left
+    ctx.fillStyle = sky[0]; ctx.globalAlpha = 0.94;
+    ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.fillStyle = '#f7ecc8'; ctx.beginPath();
+    for (let i = 0; i <= 24; i++) { const t = -Math.PI / 2 + (i / 24) * Math.PI;
+      const x = mx + dir * mr * Math.cos(t), y = my + mr * Math.sin(t);
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
+    for (let i = 24; i >= 0; i--) { const t = -Math.PI / 2 + (i / 24) * Math.PI;
+      ctx.lineTo(mx + dir * mr * Math.cos(t) * (1 - 2 * illum), my + mr * Math.sin(t)); }
+    ctx.closePath(); ctx.fill();
     ctx.strokeStyle = 'rgba(247,236,200,0.5)'; ctx.lineWidth = 1.4;
     ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.stroke();
   }
   if (ph === 'day' || ph === 'dawn') { // sun
-    ctx.fillStyle = '#fff3b0'; ctx.beginPath(); ctx.arc(140, ph === 'day' ? 84 : 250, 30, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = '#fff3b0'; ctx.beginPath(); ctx.arc(ph === 'day' ? 140 : 300, ph === 'day' ? 84 : 238, 30, 0, Math.PI * 2); ctx.fill(); }
   // distant shore / cliff per spot
   ctx.fillStyle = ph === 'day' ? '#5d8a6a' : '#16283f';
   ctx.beginPath(); ctx.moveTo(0, wy);
@@ -396,7 +396,7 @@ function drawScene() {
     }
   }
   if (rain) { ctx.strokeStyle = 'rgba(190,220,255,0.5)'; ctx.lineWidth = 1.2; ctx.beginPath();
-    for (let i = 0; i < 90; i++) { const x = (i * 173 + tGlobal * 420) % W, y = (i * 97 + tGlobal * 640) % H;
+    for (let i = 0; i < (S.calm ? 30 : 90); i++) { const x = (i * 173 + tGlobal * (S.calm ? 120 : 420)) % W, y = (i * 97 + tGlobal * (S.calm ? 200 : 640)) % H;
       ctx.moveTo(x, y); ctx.lineTo(x - 4, y + 13); } ctx.stroke(); }
   for (const p of particles) { ctx.fillStyle = `hsla(${p.hue} 85% 65% / ${Math.max(0, p.life)})`;
     ctx.beginPath(); ctx.arc(p.x, p.y, 3.4, 0, Math.PI * 2); ctx.fill(); }
@@ -471,7 +471,7 @@ function drawHUD() {
   seen.forEach((sp, i) => {
     const known = !!S.log[sp.id];
     drawFishShape(W - 208, H - 80 + i * 19, 0.42, sp.hue, 1, 0.9, !known);
-    text(`${known ? sp.name : `??? (${sp.rarity})`} · ${(spot().depth * (0.4 + (shadows.find(sh => sh.sp.id === sp.id)?.d || 0.5))).toFixed(1)}m`, W - 182, H - 75 + i * 19, 12.5,
+    text(`${known ? sp.name : `??? (${sp.rarity})`} · ${(spot().depth * (0.25 + (shadows.find(sh => sh.sp.id === sp.id)?.d || 0.5) * 0.7)).toFixed(1)}m`, W - 182, H - 75 + i * 19, 12.5,
       sp.rarity === 'legendary' ? '#ffd95e' : sp.rarity === 'epic' ? '#e3a8ff' : '#cfe0ff');
   });
   if (msgT > 0 && msg) {
@@ -483,14 +483,18 @@ function drawHUD() {
 }
 
 const BUTTONS = [
+  { label: '◀ Angle', act: () => { angle = Math.max(-1.35, angle - 0.18); } },
+  { label: 'Angle ▶', act: () => { angle = Math.min(-0.35, angle + 0.18); } },
   { label: 'Spot ▸', act: () => { S.spot = (S.spot + 1) % 3; shadows = []; say(`${spot().name} — ${spot().blurb}`, 3.4); save(); } },
   { label: 'Bait ▸', act: () => cycleBait() },
   { label: 'Logbook', act: () => { mode = 'log'; } },
   { label: 'Shop', act: () => { mode = 'shop'; } },
+  { label: 'Help', act: () => { helpFrom = 'play'; mode = 'help'; } },
+  { label: 'Sound', act: () => { S.muted = !S.muted; say(S.muted ? 'Sound off' : 'Sound on', 1.4); save(); } },
   { label: 'Pause', act: () => { paused = !paused; } },
 ];
 function buttonRects() {
-  const bw = 104, gap = 8, total = BUTTONS.length * bw + (BUTTONS.length - 1) * gap;
+  const bw = 88, gap = 6, total = BUTTONS.length * bw + (BUTTONS.length - 1) * gap;
   return BUTTONS.map((b, i) => ({ ...b, x: (W - total) / 2 + i * (bw + gap), y: 94, w: bw, h: 34 }));
 }
 function drawButtons() {
@@ -572,7 +576,7 @@ function drawMenu() {
   ctx.fillStyle = 'rgba(4,10,24,0.45)'; ctx.fillRect(0, 0, W, H);
   text('MOONLIT TIDE', W / 2, 150, 64, '#ffe9a8', 'center', true);
   text('the moon moves the tide · the tide moves the fish', W / 2, 188, 19, '#cfe0ff', 'center');
-  panel(W / 2 - 320, 216, 640, 168, 0.88);
+  panel(W / 2 - 280, 216, 640, 168, 0.88);
   const lines = [
     '21 species across 3 spots feed only when tide, moon and hour align.',
     'Read the tide chart + sonar, choose spot and bait, cast far for deep fish,',
@@ -581,7 +585,7 @@ function drawMenu() {
     'Sell catches, upgrade rod / reel / line, finish daily quests,',
     'and hunt the three boss fish that only stir on spring tides.',
   ];
-  lines.forEach((l, i) => text(l, W / 2, 252 + i * 22, 15.5, '#e8f0ff', 'center'));
+  lines.forEach((l, i) => text(l, W / 2 + 40, 252 + i * 22, 15.5, '#e8f0ff', 'center'));
   const pulse = 0.75 + Math.sin(tGlobal * 3) * 0.25;
   ctx.globalAlpha = pulse;
   text('— press SPACE or tap to fish —', W / 2, 448, 21, '#8fe3a8', 'center', true);
@@ -594,7 +598,7 @@ function drawHelp() {
   text('HOW TO FISH THE TIDE', W / 2, 136, 27, '#ffe9a8', 'center', true);
   const rows = [
     ['1 · READ', 'Tide chart + conditions panel tell you what feeds now. Sonar shows silhouettes.'],
-    ['2 · CAST', 'Hold to charge, release to cast. Far casts land deep — bigger, rarer fish.'],
+    ['2 · CAST', 'Hold to charge, release to cast. ←/→ or Angle buttons aim. Far = deep = bigger fish.'],
     ['3 · HOOK', 'A ripple warns you, then BITE! Press instantly — rare fish give you less time.'],
     ['4 · FIGHT', 'Hold to reel. When it surges, RELEASE or tension snaps the line.'],
     ['', 'Each cast advances one hour. Full/new moon = spring tides: strong current, rare fish stir.'],
@@ -604,7 +608,8 @@ function drawHelp() {
     text(a, W / 2 - 300, 182 + i * 38, 15, '#8fe3a8', 'left', true);
     text(b, W / 2 - 300 + (a ? 92 : 0), 182 + i * 38, 14.5, '#e8f0ff');
   });
-  text('Press to start fishing', W / 2, 424, 16, '#ffd95e', 'center', true);
+  text(`Tap here: contrast ${S.contrast ? 'ON' : 'off'} · calm ${S.calm ? 'ON' : 'off'} · sound ${S.muted ? 'off' : 'ON'}`, W / 2, 404, 13.5, '#9fc0ee', 'center');
+  text('Press to start fishing', W / 2, 430, 16, '#ffd95e', 'center', true);
 }
 function drawLog() {
   panel(70, 46, W - 140, H - 92, 0.96);
@@ -651,7 +656,7 @@ function drawShop() {
   text('Better line survives tension · better reel drains stamina · longer rod casts deeper',
     W / 2, 122, 13, '#9fc0ee', 'center');
   shopItems().forEach((it, i) => {
-    const y = 146 + i * 52;
+    const y = 160 + i * 50;
     if (i === shopSel) { ctx.fillStyle = 'rgba(255,217,94,0.16)'; rr(W / 2 - 300, y - 24, 600, 46, 10); ctx.fill();
       ctx.strokeStyle = '#ffd95e'; ctx.stroke(); }
     text(it.label, W / 2 - 282, y, 16.5, '#fff', 'left', true);
@@ -665,6 +670,7 @@ function drawShop() {
 function draw() {
   ctx.clearRect(0, 0, W, H);
   drawScene();
+  if (S.contrast) { ctx.fillStyle = 'rgba(0,0,10,0.28)'; ctx.fillRect(0, 0, W, H); }
   if (mode === 'menu') { drawMenu(); return; }
   drawHUD();
   if (mode === 'play') { drawAction(); drawButtons(); }
@@ -674,7 +680,7 @@ function draw() {
   if (paused && mode === 'play') {
     ctx.fillStyle = 'rgba(4,10,24,0.55)'; ctx.fillRect(0, 0, W, H);
     text('PAUSED', W / 2, H / 2, 42, '#fff', 'center', true);
-    text('P to resume · the tide waits for no one (except now)', W / 2, H / 2 + 36, 15, '#cfe0ff', 'center');
+    text('P or tap Resume · the tide waits for no one (except now)', W / 2, H / 2 + 36, 15, '#cfe0ff', 'center');
   }
 }
 
@@ -734,13 +740,19 @@ cv.addEventListener('pointerdown', e => {
   if (mode === 'shop') {
     const items = shopItems();
     for (let i = 0; i < items.length; i++) {
-      const ry = 146 + i * 52;
+      const ry = 160 + i * 50;
       if (x >= W / 2 - 300 && x <= W / 2 + 300 && y >= ry - 24 && y <= ry + 22) {
         shopSel = i; if (!items[i].act()) sfx.deny(); return;
       }
     }
   }
   if ((mode === 'log' || mode === 'shop') && y > H - 60) { mode = 'play'; return; }
+  if (mode === 'help' && y > 384 && y < 416) {
+    if (x < W / 2 - 110) S.contrast = !S.contrast;
+    else if (x > W / 2 + 110) { S.muted = !S.muted; }
+    else S.calm = !S.calm;
+    save(); return;
+  }
   pointerDown = true; press();
 });
 addEventListener('pointerup', () => { if (pointerDown) { pointerDown = false; release(); } });
@@ -772,7 +784,7 @@ if (SHOT) {
 }
 
 // test hooks for the headless sim / QC bot
-if (q.get('test')) window.__moonlit = { get state() { return S; }, get phase() { return phase; },
+if (q.get('test') === '1') window.__moonlit = { get state() { return S; }, get phase() { return phase; },
   get mode() { return mode; }, press, release,
   setPointer: v => { pointerDown = v; }, SPECIES };
 
