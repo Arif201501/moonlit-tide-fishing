@@ -57,7 +57,7 @@ const sfx = {
 };
 
 // ---------- game state ----------
-let mode = SHOT ? 'play' : 'menu'; // menu | play | log | shop | help
+let mode = SHOT ? 'play' : 'menu'; let helpFrom = 'play'; // menu | play | log | shop | help
 let paused = false;
 let phase = 'idle'; // idle | charging | flying | waiting | bite | fight | caught | lost
 let msg = '', msgT = 0;
@@ -102,7 +102,7 @@ function advanceHour() {
 // ---------- actions ----------
 function press() {
   audio();
-  if (mode === 'menu') { mode = 'play'; if (!S.seenTutorial) { mode = 'help'; } return; }
+  if (mode === 'menu') { mode = 'play'; if (!S.seenTutorial) { mode = 'help'; helpFrom = 'play'; } return; }
   if (mode === 'help') { mode = 'play'; S.seenTutorial = true; save(); return; }
   if (mode !== 'play' || paused) return;
   if (phase === 'idle') { phase = 'charging'; power = 0; powerDir = 1; }
@@ -231,12 +231,11 @@ function update(dt) {
   ambT -= dt;
   if (ambT <= 0 && AC && !S.muted) { ambT = 2.6; noise(2.4, 0.016, 420); } // water ambience
   if (mode !== 'play' || paused) return;
-  if (phase === 'idle') angle = -0.95 + Math.sin(tGlobal * 1.6) * 0.28;
+  if (phase === 'idle' || phase === 'charging') { if (keys['arrowleft']) angle = Math.max(-1.35, angle - dt * 0.9); if (keys['arrowright']) angle = Math.min(-0.35, angle + dt * 0.9); }
   if (phase === 'charging') {
     power += powerDir * dt * 0.85;
     if (power >= 1) { power = 1; powerDir = -1; }
     if (power <= 0) { power = 0; powerDir = 1; }
-    angle = -0.95 + Math.sin(tGlobal * 1.6) * 0.28;
   }
   if (phase === 'flying') {
     bobber.vy += 640 * dt; bobber.x += bobber.vx * dt; bobber.y += bobber.vy * dt;
@@ -299,10 +298,10 @@ function drawScene() {
   // stars at night/dawn/dusk
   if (ph !== 'day') { ctx.fillStyle = 'rgba(255,255,255,0.8)';
     for (let i = 0; i < 90; i++) { const x = (i * 137.5) % W, y = (i * 71.3) % 240;
-      ctx.globalAlpha = 0.25 + 0.55 * Math.abs(Math.sin(tGlobal * 0.8 + i)); ctx.fillRect(x, y, 2, 2); }
+      ctx.globalAlpha = S.calm ? 0.5 : 0.25 + 0.55 * Math.abs(Math.sin(tGlobal * 0.8 + i)); ctx.fillRect(x, y, 2, 2); }
     ctx.globalAlpha = 1; }
   // moon with phase shadow — the star of the game
-  const mx = 742, my = 96, mr = 40, age = S.moonAge / 8;
+  const mx = 838, my = 186, mr = 40, age = S.moonAge / 8;
   const glow = ctx.createRadialGradient(mx, my, mr * 0.4, mx, my, mr * 3.2);
   glow.addColorStop(0, 'rgba(255,240,190,0.5)'); glow.addColorStop(1, 'rgba(255,240,190,0)');
   ctx.fillStyle = glow; ctx.fillRect(mx - 140, my - 140, 280, 280);
@@ -311,11 +310,21 @@ function drawScene() {
   [[-12, -8, 7], [10, 12, 5], [16, -16, 4], [-20, 14, 4]].forEach(([dx, dy, r]) => {
     ctx.beginPath(); ctx.arc(mx + dx, my + dy, r, 0, Math.PI * 2); ctx.fill(); });
   const illum = (1 - Math.cos(age * Math.PI * 2)) / 2; // 0 new .. 1 full
-  if (illum < 0.97) { ctx.fillStyle = sky[0]; ctx.globalAlpha = 0.92;
-    const dir = age < 0.5 ? -1 : 1;
-    ctx.beginPath(); ctx.ellipse(mx + dir * (1 - illum) * mr * 1.15, my,
-      mr * (1 - Math.abs(illum - 0.5) * 1.2), mr, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.globalAlpha = 1; }
+  if (illum < 0.97) {
+    ctx.save(); ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.clip();
+    ctx.fillStyle = sky[0]; ctx.globalAlpha = 0.94; ctx.fillRect(mx - mr, my - mr, mr * 2, mr * 2);
+    ctx.globalAlpha = 1; ctx.fillStyle = '#f7ecc8';
+    const dir = age < 0.5 ? 1 : -1; // waxing lit on the right, waning on the left
+    ctx.beginPath();
+    ctx.ellipse(mx, my, Math.max(1.5, mr * Math.abs(illum - 0.5) * 2), mr, 0,
+      dir > 0 ? -Math.PI / 2 : Math.PI / 2, dir > 0 ? Math.PI / 2 : Math.PI * 1.5, false);
+    ctx.ellipse(mx, my, mr, mr, 0,
+      dir > 0 ? Math.PI / 2 : -Math.PI / 2, dir > 0 ? Math.PI * 1.5 : Math.PI / 2,
+      illum < 0.5);
+    ctx.fill(); ctx.restore();
+    ctx.strokeStyle = 'rgba(247,236,200,0.5)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.stroke();
+  }
   if (ph === 'day' || ph === 'dawn') { // sun
     ctx.fillStyle = '#fff3b0'; ctx.beginPath(); ctx.arc(140, ph === 'day' ? 84 : 250, 30, 0, Math.PI * 2); ctx.fill(); }
   // distant shore / cliff per spot
@@ -418,8 +427,8 @@ function drawMsgOnly() {
   if (msgT > 0 && msg) {
     ctx.font = 'bold 17px Georgia, serif';
     const w = ctx.measureText(msg).width + 36;
-    panel((W - w) / 2, 98, w, 36, 0.85);
-    text(msg, W / 2, 121, 17, '#fff', 'center', true);
+    panel((W - w) / 2, 138, w, 36, 0.85);
+    text(msg, W / 2, 161, 17, '#fff', 'center', true);
   }
 }
 function drawHUD() {
@@ -462,14 +471,14 @@ function drawHUD() {
   seen.forEach((sp, i) => {
     const known = !!S.log[sp.id];
     drawFishShape(W - 208, H - 80 + i * 19, 0.42, sp.hue, 1, 0.9, !known);
-    text(known ? sp.name : `??? (${sp.rarity})`, W - 182, H - 75 + i * 19, 12.5,
+    text(`${known ? sp.name : `??? (${sp.rarity})`} · ${(spot().depth * (0.4 + (shadows.find(sh => sh.sp.id === sp.id)?.d || 0.5))).toFixed(1)}m`, W - 182, H - 75 + i * 19, 12.5,
       sp.rarity === 'legendary' ? '#ffd95e' : sp.rarity === 'epic' ? '#e3a8ff' : '#cfe0ff');
   });
   if (msgT > 0 && msg) {
     ctx.font = 'bold 17px Georgia, serif';
     const w = ctx.measureText(msg).width + 36;
-    panel((W - w) / 2, 98, w, 36, 0.85);
-    text(msg, W / 2, 121, 17, '#fff', 'center', true);
+    panel((W - w) / 2, 138, w, 36, 0.85);
+    text(msg, W / 2, 161, 17, '#fff', 'center', true);
   }
 }
 
@@ -485,31 +494,34 @@ function buttonRects() {
   return BUTTONS.map((b, i) => ({ ...b, x: (W - total) / 2 + i * (bw + gap), y: 94, w: bw, h: 34 }));
 }
 function drawButtons() {
-  if (mode !== 'play' || !['idle', 'caught', 'lost'].includes(phase)) return;
-  for (const b of buttonRects()) {
+  if (mode !== 'play') return;
+  const rects = ['idle', 'caught', 'lost'].includes(phase) ? buttonRects()
+    : [{ label: paused ? 'Resume' : 'Pause', x: W / 2 - 52, y: 94, w: 104, h: 34,
+         act: () => { paused = !paused; } }];
+  for (const b of rects) {
     panel(b.x, b.y, b.w, b.h, 0.85);
     text(b.label, b.x + b.w / 2, b.y + 22, 14.5, '#e8f0ff', 'center', true);
   }
 }
 function drawAction() {
   if (phase === 'idle') {
-    panel(W / 2 - 215, H - 64, 430, 44, 0.85);
-    text('Hold SPACE / press & hold to charge your cast', W / 2, H - 36, 16.5, '#fff', 'center', true);
+    panel(W / 2 - 215, H - 176, 430, 44, 0.85);
+    text('Hold SPACE / press & hold to charge your cast', W / 2, H - 148, 16.5, '#fff', 'center', true);
   }
   if (phase === 'charging') {
-    panel(W / 2 - 190, H - 92, 380, 62, 0.88);
-    text('CAST POWER — release to cast (far = deep = bigger fish)', W / 2, H - 68, 13, '#9fc0ee', 'center', true);
-    ctx.fillStyle = 'rgba(255,255,255,0.15)'; rr(W / 2 - 160, H - 58, 320, 18, 9); ctx.fill();
+    panel(W / 2 - 190, H - 196, 380, 62, 0.88);
+    text('CAST POWER — release to cast (far = deep = bigger fish)', W / 2, H - 172, 13, '#9fc0ee', 'center', true);
+    ctx.fillStyle = 'rgba(255,255,255,0.15)'; rr(W / 2 - 160, H - 162, 320, 18, 9); ctx.fill();
     const g = ctx.createLinearGradient(W / 2 - 160, 0, W / 2 + 160, 0);
     g.addColorStop(0, '#57d977'); g.addColorStop(0.7, '#ffd95e'); g.addColorStop(1, '#ff7a5e');
-    ctx.fillStyle = g; rr(W / 2 - 160, H - 58, 320 * power, 18, 9); ctx.fill();
+    ctx.fillStyle = g; rr(W / 2 - 160, H - 162, 320 * power, 18, 9); ctx.fill();
   }
   if (phase === 'waiting') {
-    panel(W / 2 - 150, H - 64, 300, 44, 0.8);
-    text('Watch the bobber…', W / 2, H - 36, 16, '#cfe0ff', 'center');
+    panel(W / 2 - 150, H - 176, 300, 44, 0.8);
+    text('Watch the bobber…', W / 2, H - 148, 16, '#cfe0ff', 'center');
   }
   if (phase === 'bite') {
-    const pulse = 1 + Math.sin(tGlobal * 22) * 0.06;
+    const pulse = S.calm ? 1 : 1 + Math.sin(tGlobal * 22) * 0.06;
     ctx.save(); ctx.translate(W / 2, 210); ctx.scale(pulse, pulse);
     ctx.fillStyle = '#e33f4e'; rr(-118, -34, 236, 68, 16); ctx.fill();
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke();
@@ -586,7 +598,7 @@ function drawHelp() {
     ['3 · HOOK', 'A ripple warns you, then BITE! Press instantly — rare fish give you less time.'],
     ['4 · FIGHT', 'Hold to reel. When it surges, RELEASE or tension snaps the line.'],
     ['', 'Each cast advances one hour. Full/new moon = spring tides: strong current, rare fish stir.'],
-    ['', 'Keys: 1/2/3 spot · B bait · L logbook · S shop · P pause · C contrast · R calm · M mute'],
+    ['', 'Keys: 1/2/3 spot · B bait · L logbook · S shop · P pause · C contrast · R calm · M mute · Shift+N×2 restart'],
   ];
   rows.forEach(([a, b], i) => {
     text(a, W / 2 - 300, 182 + i * 38, 15, '#8fe3a8', 'left', true);
@@ -610,7 +622,7 @@ function drawLog() {
         x + 62, y + 17, 11.5, s.rarity === 'legendary' ? '#ffd95e' : '#9fc0ee');
     });
   });
-  text('L or Esc to close', W / 2, H - 66, 13, '#7f9cc4', 'center');
+  text('Tap below, L or Esc to close', W / 2, H - 66, 13, '#7f9cc4', 'center');
 }
 let shopSel = 0;
 function shopItems() {
@@ -647,7 +659,7 @@ function drawShop() {
     if (it.price !== undefined) text(it.price === 0 ? 'owned' : `${it.price} ●`,
       W / 2 + 282, y + 4, 15, S.coins >= it.price ? '#ffd95e' : '#ff9d9d', 'right', true);
   });
-  text('↑↓ choose · Enter buy/equip · S or Esc close', W / 2, H - 76, 13, '#7f9cc4', 'center');
+  text('Tap an item to buy/equip · ↑↓ + Enter · tap below or Esc to close', W / 2, H - 76, 13, '#7f9cc4', 'center');
 }
 
 function draw() {
@@ -686,19 +698,22 @@ addEventListener('keydown', e => {
   }
   if (k === 'arrowdown' && mode === 'shop') shopSel = Math.min(5, shopSel + 1);
   if (k === 'arrowup' && mode === 'shop') shopSel = Math.max(0, shopSel - 1);
-  if (k === 'escape') { mode = mode === 'menu' ? 'menu' : 'play'; paused = false; }
+  if (k === 'escape') { mode = mode === 'help' ? helpFrom : mode === 'menu' ? 'menu' : 'play'; paused = false; }
   if (k === 'p' && mode === 'play') paused = !paused;
   if (k === 'm') { S.muted = !S.muted; say(S.muted ? 'Sound off' : 'Sound on', 1.4); save(); }
   if (k === 'c') { S.contrast = !S.contrast; save(); }
   if (k === 'r') { S.calm = !S.calm; say(S.calm ? 'Reduced motion on' : 'Reduced motion off', 1.4); save(); }
-  if (k === 'h' && ['idle','caught','lost'].includes(phase)) mode = mode === 'help' ? 'play' : 'help';
+  if (k === 'h' && ['idle','caught','lost'].includes(phase)) { if (mode === 'help') mode = helpFrom; else { helpFrom = mode; mode = 'help'; } }
   if (k === 'l' && mode !== 'menu' && ['idle','caught','lost'].includes(phase)) mode = mode === 'log' ? 'play' : 'log';
   if (k === 's' && mode !== 'menu' && ['idle','caught','lost'].includes(phase)) mode = mode === 'shop' ? 'play' : 'shop';
   if (['1', '2', '3'].includes(k) && mode === 'play' && phase === 'idle') {
     S.spot = Number(k) - 1; shadows = []; say(`${spot().name} — ${spot().blurb}`, 3.4); save();
   }
   if (k === 'b' && mode === 'play' && phase === 'idle') cycleBait();
-  if (k === 'n' && e.shiftKey && phase === 'idle') { const keep = { muted: S.muted, contrast: S.contrast, calm: S.calm };
+  if (k === 'n' && e.shiftKey && phase === 'idle' && mode === 'play') {
+    if (tGlobal - (window.__restartArm || -99) > 3) { window.__restartArm = tGlobal;
+      say('Shift+N again within 3s to erase save and restart', 3); return; }
+    const keep = { muted: S.muted, contrast: S.contrast, calm: S.calm };
     S = { ...fresh(), ...keep, seenTutorial: true }; newQuest(); phase = 'idle'; shadows = [];
     say('New save started. Tight lines!', 3); save(); }
 });
@@ -710,9 +725,20 @@ cv.addEventListener('pointerdown', e => {
   e.preventDefault(); audio();
   const r = cv.getBoundingClientRect();
   const x = (e.clientX - r.left) * (W / r.width), y = (e.clientY - r.top) * (H / r.height);
-  if (mode === 'play' && ['idle', 'caught', 'lost'].includes(phase)) {
-    const hit = buttonRects().find(b => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
+  if (mode === 'play') {
+    const rects = ['idle', 'caught', 'lost'].includes(phase) ? buttonRects()
+      : [{ x: W / 2 - 52, y: 94, w: 104, h: 34, act: () => { paused = !paused; } }];
+    const hit = rects.find(b => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
     if (hit) { hit.act(); return; }
+  }
+  if (mode === 'shop') {
+    const items = shopItems();
+    for (let i = 0; i < items.length; i++) {
+      const ry = 146 + i * 52;
+      if (x >= W / 2 - 300 && x <= W / 2 + 300 && y >= ry - 24 && y <= ry + 22) {
+        shopSel = i; if (!items[i].act()) sfx.deny(); return;
+      }
+    }
   }
   if ((mode === 'log' || mode === 'shop') && y > H - 60) { mode = 'play'; return; }
   pointerDown = true; press();
@@ -728,7 +754,7 @@ if (SHOT) {
     log: { perch: { count: 9, best: 0.5 }, bass: { count: 4, best: 4.2 }, mackerel: { count: 7, best: 0.9 } } };
   newQuest(); S.quest = { species: 'tarpon', need: 1, got: 0, reward: 90 };
   rain = false;
-  for (let i = 0; i < 6; i++) shadows.push({ sp: SPECIES[14 + (i % 7)], x: 340 + i * 105,
+  for (let i = 0; i < 6; i++) shadows.push({ sp: SPECIES[14 + (i % 2)], x: 340 + i * 105,
     d: 0.3 + (i % 3) * 0.25, vx: i % 2 ? -18 : 18, ph: i });
   if (SHOT === 'menu') mode = 'menu';
   if (SHOT === 'cast') { mode = 'play'; phase = 'waiting'; bobber = { x: 690, y: waterY(), vx: 0, vy: 0, depth: 0.8 };
@@ -746,7 +772,7 @@ if (SHOT) {
 }
 
 // test hooks for the headless sim / QC bot
-window.__moonlit = { get state() { return S; }, get phase() { return phase; },
+if (q.get('test')) window.__moonlit = { get state() { return S; }, get phase() { return phase; },
   get mode() { return mode; }, press, release,
   setPointer: v => { pointerDown = v; }, SPECIES };
 
