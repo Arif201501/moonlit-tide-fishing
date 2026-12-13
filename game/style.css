@@ -1,0 +1,7 @@
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:#07101f;color:#e8f0ff;font-family:Georgia,'Times New Roman',serif}
+#wrap{max-width:1000px;margin:0 auto;padding:10px}
+canvas{display:block;width:100%;height:auto;border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.55);touch-action:none;background:#0b1c33}
+#bar{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:8px 4px;font-size:13px;color:#a9c2e8}
+#bar b{color:#ffe9a8;letter-spacing:.12em}
+#hint{color:#7f9cc4}
