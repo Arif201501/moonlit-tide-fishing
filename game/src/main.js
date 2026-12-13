@@ -340,7 +340,7 @@ function drawScene() {
   ctx.fillStyle = wg; ctx.fillRect(0, wy, W, H - wy);
   // moon glitter path
   ctx.fillStyle = 'rgba(255,240,190,0.35)';
-  for (let i = 0; i < 26; i++) { const y = wy + 8 + i * 7, wob = Math.sin(tGlobal * 2 + i * 1.7) * (6 + i);
+  for (let i = 0; i < 26; i++) { const y = wy + 8 + i * 7, wob = S.calm ? 0 : Math.sin(tGlobal * 2 + i * 1.7) * (6 + i);
     ctx.globalAlpha = 0.32 - i * 0.01; ctx.fillRect(mx - 26 + wob, y, 52 - i, 2.4); }
   ctx.globalAlpha = 1;
   // wave lines
